@@ -19,24 +19,24 @@ public record ClientboundLoginPacket(
         int entityId,
         boolean isHardcore,
         Key[] dimensions,
-        Key dimensionKey,
-        TypedKey<DimensionTypeDefinition> dimensionType,
         int viewDistance,
         int simulationDistance,
+        boolean reducedDebugInfo,
+        boolean enableRespawnScreen,
+        boolean doLimitedCrafting,
+        TypedKey<DimensionTypeDefinition> dimensionType,
+        Key dimensionKey,
         int gameMode,
         boolean isFlat,
         boolean onlineMode,
-        boolean enforcesSecureChat,
-        boolean reducedDebugInfo,
-        boolean enableRespawnScreen,
-        boolean doLimitedCrafting
+        boolean enforcesSecureChat
 ) implements ClientboundPacket<ClientboundLoginPacket> {
 
     public static final NetworkEncoder<CodecAwarePacketBuffer, ClientboundLoginPacket> CODEC = NetworkEncoder
             .field(PrimitiveCodecs.INT, ClientboundLoginPacket::entityId)
             .then(PrimitiveCodecs.BOOL, ClientboundLoginPacket::isHardcore)
             .then(StringLikeCodecs.KEY_ARRAY, ClientboundLoginPacket::dimensions)
-            .thenConstant(PrimitiveCodecs.VAR_INT, 0) // maxPlayers (obsolete)
+            .thenConstant("max_players", PrimitiveCodecs.VAR_INT, 0) // maxPlayers (obsolete)
             .then(PrimitiveCodecs.VAR_INT, ClientboundLoginPacket::viewDistance)
             .then(PrimitiveCodecs.VAR_INT, ClientboundLoginPacket::simulationDistance)
             .then(PrimitiveCodecs.BOOL, ClientboundLoginPacket::reducedDebugInfo) // game rule reduced_debug_info
@@ -45,11 +45,11 @@ public record ClientboundLoginPacket(
             .then(RegistryNetworkCodecs.id(RegistryKey.DIMENSION_TYPE), ClientboundLoginPacket::dimensionType)
             .then(StringLikeCodecs.KEY, ClientboundLoginPacket::dimensionKey)
             .then(PrimitiveCodecs.VAR_INT, ClientboundLoginPacket::gameMode)
-            .thenConstant(PrimitiveCodecs.VAR_INT, 0) // previousGameMode
+            .thenConstant("previous_game_mode", PrimitiveCodecs.VAR_INT, 0) // previousGameMode
             .then(PrimitiveCodecs.BOOL, ClientboundLoginPacket::isFlat)
-            .thenConstant(PrimitiveCodecs.BOOL, false) // hasDeathLocation
-            .thenConstant(PrimitiveCodecs.VAR_INT, 0) // portalCooldown
-            .thenConstant(PrimitiveCodecs.VAR_INT, 63) // seaLevel
+            .thenConstant("has_death_location", PrimitiveCodecs.BOOL, false) // hasDeathLocation
+            .thenConstant("portal_cooldown", PrimitiveCodecs.VAR_INT, 0) // portalCooldown
+            .thenConstant("sea_level", PrimitiveCodecs.VAR_INT, 63) // seaLevel
             .then(PrimitiveCodecs.BOOL, ClientboundLoginPacket::onlineMode)
             .then(PrimitiveCodecs.BOOL, ClientboundLoginPacket::enforcesSecureChat);
 

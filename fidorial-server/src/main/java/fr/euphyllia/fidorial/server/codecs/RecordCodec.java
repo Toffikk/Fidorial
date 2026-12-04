@@ -49,7 +49,7 @@ public final class RecordCodec {
         KEBAB_CASE,
         UNCHECKED;
 
-        @Nullable String keyFor(final String componentName) {
+        public @Nullable String keyFor(final String componentName) {
             return switch (this) {
                 case EXACT -> componentName;
                 case SNAKE_CASE -> separated(componentName, "_");

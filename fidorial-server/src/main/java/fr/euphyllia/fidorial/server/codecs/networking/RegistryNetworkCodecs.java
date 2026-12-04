@@ -1,5 +1,6 @@
 package fr.euphyllia.fidorial.server.codecs.networking;
 
+import fr.euphyllia.fidorial.server.codecs.ReferenceCodecs;
 import fr.euphyllia.fidorial.server.network.serialization.CodecAwarePacketBuffer;
 import fr.euphyllia.fidorial.server.registry.ServerRegistry;
 import fr.fidorial.registry.RegistryKey;
@@ -35,7 +36,8 @@ public final class RegistryNetworkCodecs {
                         throw new EncoderException(key.key().asString() + " is not in " + registry.key().asString());
                     }
                     buf.writeVarInt(id);
-                });
+                },
+                ReferenceCodecs.key(registry));
     }
 
     private static <T> ServerRegistry<T> registryOf(final CodecAwarePacketBuffer buf, final RegistryKey<T> registry) {

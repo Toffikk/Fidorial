@@ -1,5 +1,8 @@
 package fr.euphyllia.fidorial.server.network.protocol.packet.util;
 
+import com.mojang.serialization.Codec;
+import fr.euphyllia.fidorial.server.codecs.RecordCodec;
+import fr.euphyllia.fidorial.server.codecs.networking.CommonNetworkCodecs.PrimitiveCodecs;
 import fr.euphyllia.fidorial.server.codecs.networking.NetworkCodec;
 import fr.euphyllia.fidorial.server.codecs.networking.NetworkEncoder;
 import fr.euphyllia.fidorial.server.network.serialization.PacketBuffer;
@@ -13,7 +16,10 @@ public final class PositionData {
 
     public record Vec3D(double x, double y, double z) {
 
-        public static final NetworkCodec<PacketBuffer, Vec3D> CODEC = NetworkCodec.of(Vec3D::readFrom, (buf, value) -> value.writeTo(buf));
+        private static final Codec<Vec3D> DYNAMIC = RecordCodec.builder(Vec3D.class)
+                .required("x", Vec3D::x, Codec.DOUBLE).required("y", Vec3D::y, Codec.DOUBLE).required("z", Vec3D::z, Codec.DOUBLE)
+                .build();
+        public static final NetworkCodec<PacketBuffer, Vec3D> CODEC = NetworkCodec.of(Vec3D::readFrom, (buf, value) -> value.writeTo(buf), DYNAMIC);
 
         public void writeTo(final PacketBuffer buf) {
             buf.writeDouble(x);
@@ -30,7 +36,10 @@ public final class PositionData {
 
     public record DeltaVec3D(short x, short y, short z) {
 
-        public static final NetworkCodec<PacketBuffer, DeltaVec3D> CODEC = NetworkCodec.of(DeltaVec3D::readFrom, (buf, value) -> value.writeTo(buf));
+        private static final Codec<DeltaVec3D> DYNAMIC = RecordCodec.builder(DeltaVec3D.class)
+                .required("x", DeltaVec3D::x, Codec.SHORT).required("y", DeltaVec3D::y, Codec.SHORT).required("z", DeltaVec3D::z, Codec.SHORT)
+                .build();
+        public static final NetworkCodec<PacketBuffer, DeltaVec3D> CODEC = NetworkCodec.of(DeltaVec3D::readFrom, (buf, value) -> value.writeTo(buf), DYNAMIC);
 
         private static final double SCALE = 4096.0;
         private static final long MIN = -32768L;
@@ -69,7 +78,10 @@ public final class PositionData {
 
     public record VelocityVec3D(double x, double y, double z) {
 
-        public static final NetworkCodec<PacketBuffer, VelocityVec3D> CODEC = NetworkCodec.of(VelocityVec3D::readFrom, (buf, value) -> value.writeTo(buf));
+        private static final Codec<VelocityVec3D> DYNAMIC = RecordCodec.builder(VelocityVec3D.class)
+                .required("x", VelocityVec3D::x, Codec.DOUBLE).required("y", VelocityVec3D::y, Codec.DOUBLE).required("z", VelocityVec3D::z, Codec.DOUBLE)
+                .build();
+        public static final NetworkCodec<PacketBuffer, VelocityVec3D> CODEC = NetworkCodec.of(VelocityVec3D::readFrom, (buf, value) -> value.writeTo(buf), DYNAMIC);
 
         public void writeTo(final PacketBuffer buf) {
             buf.writeLpVec3(x, y, z);
@@ -82,7 +94,10 @@ public final class PositionData {
 
     public record FloatRotation(float yaw, float pitch) {
 
-        public static final NetworkCodec<PacketBuffer, FloatRotation> CODEC = NetworkCodec.of(FloatRotation::readFrom, (buf, value) -> value.writeTo(buf));
+        private static final Codec<FloatRotation> DYNAMIC = RecordCodec.builder(FloatRotation.class)
+                .required("yaw", FloatRotation::yaw, Codec.FLOAT).required("pitch", FloatRotation::pitch, Codec.FLOAT)
+                .build();
+        public static final NetworkCodec<PacketBuffer, FloatRotation> CODEC = NetworkCodec.of(FloatRotation::readFrom, (buf, value) -> value.writeTo(buf), DYNAMIC);
 
         public void writeTo(final PacketBuffer buf) {
             buf.writeFloat(yaw);
@@ -97,7 +112,9 @@ public final class PositionData {
 
     public record AngleRotation(float yaw, float pitch) {
 
-        public static final NetworkEncoder<PacketBuffer, AngleRotation> CODEC = NetworkEncoder.member(AngleRotation::writeTo);
+        public static final NetworkEncoder<PacketBuffer, AngleRotation> CODEC = NetworkEncoder.member(AngleRotation::writeTo, RecordCodec.builder(AngleRotation.class)
+                .required("yaw", AngleRotation::yaw, Codec.FLOAT).required("pitch", AngleRotation::pitch, Codec.FLOAT)
+                .build());
 
         public void writeTo(final PacketBuffer buf) {
             buf.writeAngle(yaw);
@@ -107,7 +124,12 @@ public final class PositionData {
 
     public record PositionMoveRotationData(Vec3D position, Vec3D deltaMovement, FloatRotation rotation) {
 
-        public static final NetworkCodec<PacketBuffer, PositionMoveRotationData> CODEC = NetworkCodec.of(PositionMoveRotationData::readFrom, (buf, value) -> value.writeTo(buf));
+        public static final NetworkCodec<PacketBuffer, PositionMoveRotationData> CODEC = NetworkCodec.of(
+                PositionMoveRotationData::readFrom, (buf, value) -> value.writeTo(buf), RecordCodec.builder(PositionMoveRotationData.class)
+                        .required("position", PositionMoveRotationData::position, Vec3D.DYNAMIC)
+                        .required("delta_movement", PositionMoveRotationData::deltaMovement, Vec3D.DYNAMIC)
+                        .required("rotation", PositionMoveRotationData::rotation, FloatRotation.DYNAMIC)
+                        .build());
 
         public void writeTo(final PacketBuffer buf) {
             position.writeTo(buf);
@@ -124,11 +146,9 @@ public final class PositionData {
 
     public record LinearPositionPath(Vec3D position) {
 
-        public static final NetworkEncoder<PacketBuffer, LinearPositionPath> CODEC = NetworkEncoder.member(LinearPositionPath::writeTo);
-
-        public void writeTo(final PacketBuffer buf) {
-            buf.writeVarInt(0); // position tag (0 = linear (absolute), 1 = stepped (interpolated multi-tick path))
-            position.writeTo(buf);
-        }
+        // position tag (0 = linear (absolute), 1 = stepped (interpolated multi-tick path))
+        public static final NetworkEncoder<PacketBuffer, LinearPositionPath> CODEC = NetworkEncoder
+                .constant(PrimitiveCodecs.VAR_INT, 0)
+                .then(Vec3D.CODEC, LinearPositionPath::position);
     }
 }

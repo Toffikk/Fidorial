@@ -38,9 +38,9 @@ public record ClientboundUpdateAttributesPacket(int entityId, List<Value> values
     public record Value(int attributeId, double base, List<AttributeModifier> modifiers) {
 
         private static final NetworkEncoder<PacketBuffer, AttributeModifier> MODIFIER = NetworkEncoder
-                .field(StringLikeCodecs.KEY, AttributeModifier::id)
-                .then(PrimitiveCodecs.DOUBLE, AttributeModifier::amount)
-                .then(PrimitiveCodecs.VAR_INT, modifier -> modifier.operation().networkId());
+                .field("id", StringLikeCodecs.KEY, AttributeModifier::id)
+                .then("amount", PrimitiveCodecs.DOUBLE, AttributeModifier::amount)
+                .then("operation", PrimitiveCodecs.VAR_INT, modifier -> modifier.operation().networkId());
 
         public static final NetworkEncoder<PacketBuffer, Value> CODEC = NetworkEncoder
                 .field(PrimitiveCodecs.VAR_INT, Value::attributeId)

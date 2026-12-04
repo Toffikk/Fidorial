@@ -1,5 +1,9 @@
 package fr.euphyllia.fidorial.server.network.protocol.packet.clientbound.play;
 
+import com.mojang.serialization.Codec;
+import fr.euphyllia.fidorial.server.codecs.CommonCodecs;
+import fr.euphyllia.fidorial.server.codecs.item.ItemStackCodecs;
+import fr.euphyllia.fidorial.server.codecs.networking.CommonNetworkCodecs.PrimitiveCodecs;
 import fr.euphyllia.fidorial.server.codecs.networking.NetworkEncoder;
 import fr.euphyllia.fidorial.server.network.protocol.catalog.PlayClientboundPackets;
 import fr.euphyllia.fidorial.server.network.protocol.packet.ClientboundPacket;
@@ -28,8 +32,14 @@ public record ClientboundSetEquipmentPacket(int entityId, Map<EquipmentSlot, Ite
 
     private static final int MORE_FOLLOW = 0x80;
 
-    public static final NetworkEncoder<CodecAwarePacketBuffer, ClientboundSetEquipmentPacket> CODEC =
-            NetworkEncoder.member(ClientboundSetEquipmentPacket::encode);
+    private static final NetworkEncoder<CodecAwarePacketBuffer, Map<EquipmentSlot, ItemStack>> EQUIPMENT = NetworkEncoder.member(
+            ClientboundSetEquipmentPacket::encode,
+            Codec.unboundedMap(CommonCodecs.byId(EquipmentSlot.values(), EquipmentSlot::serializedName, "equipment slot"),
+                    ItemStackCodecs.ITEM_CODEC.codec()));
+
+    public static final NetworkEncoder<CodecAwarePacketBuffer, ClientboundSetEquipmentPacket> CODEC = NetworkEncoder
+            .field(PrimitiveCodecs.VAR_INT, ClientboundSetEquipmentPacket::entityId)
+            .then(EQUIPMENT, ClientboundSetEquipmentPacket::equipment);
 
     public ClientboundSetEquipmentPacket {
         if (equipment.isEmpty()) {
@@ -55,8 +65,7 @@ public record ClientboundSetEquipmentPacket(int entityId, Map<EquipmentSlot, Ite
         return CODEC;
     }
 
-    private void encode(final CodecAwarePacketBuffer buf) {
-        buf.writeVarInt(entityId);
+    private static void encode(final Map<EquipmentSlot, ItemStack> equipment, final CodecAwarePacketBuffer buf) {
         int left = equipment.size();
         // the slots in their order, the client reading them as they come
         for (final EquipmentSlot slot : EquipmentSlot.values()) {

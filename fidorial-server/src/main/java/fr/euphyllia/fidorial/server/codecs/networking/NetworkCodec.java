@@ -1,5 +1,7 @@
 package fr.euphyllia.fidorial.server.codecs.networking;
 
+import com.mojang.serialization.Encoder;
+import com.mojang.serialization.MapCodec;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -19,6 +21,10 @@ import java.util.function.ToIntFunction;
 public interface NetworkCodec<B, T extends @Nullable Object> extends NetworkEncoder<B, T>, NetworkDecoder<B, T> {
 
     static <B, T extends @Nullable Object> NetworkCodec<B, T> of(final Function<B, T> reader, final BiConsumer<B, T> writer) {
+        return of(reader, writer, DynamicEncoders.none());
+    }
+
+    static <B, T extends @Nullable Object> NetworkCodec<B, T> of(final Function<B, T> reader, final BiConsumer<B, T> writer, final Encoder<T> dynamic) {
         return new NetworkCodec<>() {
             @Override
             public T read(final B buf) {
@@ -29,7 +35,18 @@ public interface NetworkCodec<B, T extends @Nullable Object> extends NetworkEnco
             public void write(final B buf, final T value) {
                 writer.accept(buf, value);
             }
+
+            @Override
+            public Encoder<T> dynamic() {
+                return dynamic;
+            }
         };
+    }
+
+    /// This codec writes nothing and always reads {@code value}.
+    static <B, T extends @Nullable Object> NetworkCodec<B, T> unit(final T value) {
+        return of(_ -> value, (_, _) -> {
+        }, MapCodec.unitCodec(value));
     }
 
     /**
@@ -37,11 +54,11 @@ public interface NetworkCodec<B, T extends @Nullable Object> extends NetworkEnco
      * {@code RegistryPacketBuffer} one.
      */
     default <S extends B> NetworkCodec<S, T> narrow() {
-        return of(this::read, this::write);
+        return of(this::read, this::write, dynamic());
     }
 
     default <U extends @Nullable Object> NetworkCodec<B, U> xmap(final Function<? super T, ? extends U> to, final Function<? super U, ? extends T> from) {
-        return of(buf -> to.apply(read(buf)), (buf, value) -> write(buf, from.apply(value)));
+        return of(buf -> to.apply(read(buf)), (buf, value) -> write(buf, from.apply(value)), dynamic().comap(from));
     }
 
     /**
@@ -65,7 +82,8 @@ public interface NetworkCodec<B, T extends @Nullable Object> extends NetworkEnco
                     for (final T value : values) {
                         write(buf, value);
                     }
-                });
+                },
+                DynamicEncoders.list(dynamic()));
     }
 
     /**
@@ -77,6 +95,7 @@ public interface NetworkCodec<B, T extends @Nullable Object> extends NetworkEnco
                 (buf, value) -> {
                     writePresent.accept(buf, value.isPresent());
                     value.ifPresent(present -> write(buf, present));
-                });
+                },
+                DynamicEncoders.optional(dynamic()));
     }
 }

@@ -15,7 +15,7 @@ import net.kyori.adventure.key.Key;
 
 // https://minecraft.wiki/w/Java_Edition_protocol/Packets#Respawn
 @NeedsToBeRevisited("Sends stubs for some fields")
-public record ClientboundRespawnPacket(Key dimensionKey, TypedKey<DimensionTypeDefinition> dimensionType, int gameMode, int dataToKeep, boolean isFlat)
+public record ClientboundRespawnPacket(TypedKey<DimensionTypeDefinition> dimensionType, Key dimensionKey, int gameMode, boolean isFlat, int dataToKeep)
         implements ClientboundPacket<ClientboundRespawnPacket> {
 
     /**
@@ -39,15 +39,15 @@ public record ClientboundRespawnPacket(Key dimensionKey, TypedKey<DimensionTypeD
             .field(RegistryNetworkCodecs.id(RegistryKey.DIMENSION_TYPE), ClientboundRespawnPacket::dimensionType)
             .then(StringLikeCodecs.KEY, ClientboundRespawnPacket::dimensionKey) // dimension name
             .then(PrimitiveCodecs.VAR_INT, ClientboundRespawnPacket::gameMode) // game mode (unsigned byte)
-            .thenConstant(PrimitiveCodecs.VAR_INT, 0) // previous game mode (0 = undefined)
+            .thenConstant("previous_game_mode", PrimitiveCodecs.VAR_INT, 0) // previous game mode (0 = undefined)
             .then(PrimitiveCodecs.BOOL, ClientboundRespawnPacket::isFlat)
-            .thenConstant(PrimitiveCodecs.BOOL, false) // has death location
-            .thenConstant(PrimitiveCodecs.VAR_INT, 0) // portal cooldown ticks
-            .thenConstant(PrimitiveCodecs.VAR_INT, 63) // sea level
+            .thenConstant("has_death_location", PrimitiveCodecs.BOOL, false) // has death location
+            .thenConstant("portal_cooldown", PrimitiveCodecs.VAR_INT, 0) // portal cooldown ticks
+            .thenConstant("sea_level", PrimitiveCodecs.VAR_INT, 63) // sea level
             .then(PrimitiveCodecs.UNSIGNED_BYTE, ClientboundRespawnPacket::dataToKeep);
 
-    public ClientboundRespawnPacket(final Key dimensionKey, final TypedKey<DimensionTypeDefinition> dimensionType, final int gameMode, final boolean isFlat) {
-        this(dimensionKey, dimensionType, gameMode, KEEP_NOTHING, isFlat);
+    public ClientboundRespawnPacket(final TypedKey<DimensionTypeDefinition> dimensionType, final Key dimensionKey, final int gameMode, final boolean isFlat) {
+        this(dimensionType, dimensionKey, gameMode, isFlat, KEEP_NOTHING);
     }
 
     @Override

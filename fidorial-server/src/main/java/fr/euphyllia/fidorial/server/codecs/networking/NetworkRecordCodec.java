@@ -1,6 +1,10 @@
 package fr.euphyllia.fidorial.server.codecs.networking;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.DynamicOps;
+import com.mojang.serialization.Encoder;
+import com.mojang.serialization.RecordBuilder;
 import fr.euphyllia.fidorial.server.codecs.RecordCodec;
 import fr.euphyllia.fidorial.server.codecs.RecordCodec.KeyStyle;
 import fr.euphyllia.fidorial.server.codecs.RecordShapes;
@@ -197,6 +201,26 @@ public final class NetworkRecordCodec {
                     }
                 }
             }
+        }
+
+        @Override
+        public Encoder<R> dynamic() {
+            return new Encoder<>() {
+                @Override
+                public <O> DataResult<O> encode(final R input, final DynamicOps<O> ops, final O prefix) {
+                    final RecordBuilder<O> map = ops.mapBuilder();
+                    for (final Field<B, R> field : fields) {
+                        if (field instanceof final Networked<B, R, ?> networked) {
+                            map.add(networked.key(), dynamicField(networked, input, ops));
+                        }
+                    }
+                    return map.build(prefix);
+                }
+            };
+        }
+
+        private static <B, R, V, O> DataResult<O> dynamicField(final Networked<B, R, V> field, final R record, final DynamicOps<O> ops) {
+            return field.codec().dynamic().encodeStart(ops, field.value().apply(record));
         }
 
         private <V> @Nullable Object readField(final Networked<B, R, V> field, final B buf) {

@@ -1,6 +1,7 @@
 package fr.euphyllia.fidorial.server.network.protocol.packet.util;
 
 import fr.euphyllia.fidorial.server.FidorialServer;
+import fr.euphyllia.fidorial.server.codecs.item.ItemStackCodecs;
 import fr.euphyllia.fidorial.server.codecs.item.component.DataComponentNetworkCodecs;
 import fr.euphyllia.fidorial.server.codecs.networking.NetworkEncoder;
 import fr.euphyllia.fidorial.server.item.FidorialItemRegistry;
@@ -24,7 +25,7 @@ public final class ItemStackWriter {
 
     private static final ComponentLogger LOGGER = ComponentLogger.logger(ItemStackWriter.class);
 
-    public static final NetworkEncoder<CodecAwarePacketBuffer, ItemStack> SLOT = (buf, stack) -> writeSlot(buf, stack, buf.registries());
+    public static final NetworkEncoder<CodecAwarePacketBuffer, ItemStack> SLOT = NetworkEncoder.member((stack, buf) -> writeSlot(buf, stack, buf.registries()), ItemStackCodecs.ITEM_CODEC.codec());
 
     private ItemStackWriter() {
         throw new UnsupportedOperationException("ItemStackWriter cannot be instantiated.");

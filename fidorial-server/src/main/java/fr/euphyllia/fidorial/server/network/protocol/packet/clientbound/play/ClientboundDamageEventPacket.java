@@ -43,9 +43,9 @@ public record ClientboundDamageEventPacket(
             PrimitiveCodecs.VAR_INT.comap(id -> id == null ? 0 : id + 1);
 
     private static final NetworkEncoder<PacketBuffer, Location> SOURCE_POSITION = NetworkEncoder
-            .field(PrimitiveCodecs.DOUBLE, Location::x)
-            .then(PrimitiveCodecs.DOUBLE, Location::y)
-            .then(PrimitiveCodecs.DOUBLE, Location::z);
+            .field("x", PrimitiveCodecs.DOUBLE, Location::x)
+            .then("y", PrimitiveCodecs.DOUBLE, Location::y)
+            .then("z", PrimitiveCodecs.DOUBLE, Location::z);
 
     public static final NetworkEncoder<CodecAwarePacketBuffer, ClientboundDamageEventPacket> CODEC = NetworkEncoder
             .field(PrimitiveCodecs.VAR_INT, ClientboundDamageEventPacket::entityId)

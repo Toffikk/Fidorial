@@ -5,20 +5,29 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.Encoder;
 import com.mojang.serialization.JsonOps;
+import fr.euphyllia.fidorial.server.codecs.CommonCodecs;
 import fr.euphyllia.fidorial.server.codecs.adventure.ComponentCodecs;
+import fr.euphyllia.fidorial.server.codecs.adventure.NbtCodecs;
 import fr.euphyllia.fidorial.server.network.protocol.packet.util.PositionData;
 import fr.euphyllia.fidorial.server.network.serialization.PacketBuffer;
 import fr.fidorial.math.Position;
 import io.netty.handler.codec.DecoderException;
 import io.netty.handler.codec.EncoderException;
 import net.kyori.adventure.key.Key;
+import net.kyori.adventure.nbt.BinaryTag;
 import net.kyori.adventure.text.Component;
 import org.jspecify.annotations.Nullable;
 
+import java.nio.ByteBuffer;
+import java.util.Arrays;
+import java.util.BitSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 public final class CommonNetworkCodecs {
 
@@ -31,24 +40,26 @@ public final class CommonNetworkCodecs {
      */
     public static final class PrimitiveCodecs {
 
-        public static final NetworkCodec<PacketBuffer, Boolean> BOOL = NetworkCodec.of(PacketBuffer::readBoolean, PacketBuffer::writeBoolean);
-        public static final NetworkCodec<PacketBuffer, Byte> BYTE = NetworkCodec.of(PacketBuffer::readByte, PacketBuffer::writeByte);
-        public static final NetworkCodec<PacketBuffer, Integer> UNSIGNED_BYTE = NetworkCodec.of(PacketBuffer::readUByte, PacketBuffer::writeByte);
-        public static final NetworkCodec<PacketBuffer, Short> SHORT = NetworkCodec.of(PacketBuffer::readShort, PacketBuffer::writeShort);
-        public static final NetworkCodec<PacketBuffer, Integer> UNSIGNED_SHORT = NetworkCodec.of(PacketBuffer::readUShort, PacketBuffer::writeShort);
-        public static final NetworkCodec<PacketBuffer, Integer> INT = NetworkCodec.of(PacketBuffer::readInt, PacketBuffer::writeInt);
-        public static final NetworkCodec<PacketBuffer, Integer> VAR_INT = NetworkCodec.of(PacketBuffer::readVarInt, PacketBuffer::writeVarInt);
-        public static final NetworkCodec<PacketBuffer, Long> LONG = NetworkCodec.of(PacketBuffer::readLong, PacketBuffer::writeLong);
-        public static final NetworkCodec<PacketBuffer, Long> VAR_LONG = NetworkCodec.of(PacketBuffer::readVarLong, PacketBuffer::writeVarLong);
-        public static final NetworkCodec<PacketBuffer, Float> FLOAT = NetworkCodec.of(PacketBuffer::readFloat, PacketBuffer::writeFloat);
-        public static final NetworkCodec<PacketBuffer, Double> DOUBLE = NetworkCodec.of(PacketBuffer::readDouble, PacketBuffer::writeDouble);
-        public static final NetworkCodec<PacketBuffer, UUID> UUID = NetworkCodec.of(PacketBuffer::readUuid, PacketBuffer::writeUuid);
+        private static final Encoder<byte[]> BYTES = Codec.BYTE_BUFFER.comap(ByteBuffer::wrap);
+
+        public static final NetworkCodec<PacketBuffer, Boolean> BOOL = NetworkCodec.of(PacketBuffer::readBoolean, PacketBuffer::writeBoolean, Codec.BOOL);
+        public static final NetworkCodec<PacketBuffer, Byte> BYTE = NetworkCodec.of(PacketBuffer::readByte, PacketBuffer::writeByte, Codec.BYTE);
+        public static final NetworkCodec<PacketBuffer, Integer> UNSIGNED_BYTE = NetworkCodec.of(PacketBuffer::readUByte, PacketBuffer::writeByte, Codec.INT);
+        public static final NetworkCodec<PacketBuffer, Short> SHORT = NetworkCodec.of(PacketBuffer::readShort, PacketBuffer::writeShort, Codec.SHORT);
+        public static final NetworkCodec<PacketBuffer, Integer> UNSIGNED_SHORT = NetworkCodec.of(PacketBuffer::readUShort, PacketBuffer::writeShort, Codec.INT);
+        public static final NetworkCodec<PacketBuffer, Integer> INT = NetworkCodec.of(PacketBuffer::readInt, PacketBuffer::writeInt, Codec.INT);
+        public static final NetworkCodec<PacketBuffer, Integer> VAR_INT = NetworkCodec.of(PacketBuffer::readVarInt, PacketBuffer::writeVarInt, Codec.INT);
+        public static final NetworkCodec<PacketBuffer, Long> LONG = NetworkCodec.of(PacketBuffer::readLong, PacketBuffer::writeLong, Codec.LONG);
+        public static final NetworkCodec<PacketBuffer, Long> VAR_LONG = NetworkCodec.of(PacketBuffer::readVarLong, PacketBuffer::writeVarLong, Codec.LONG);
+        public static final NetworkCodec<PacketBuffer, Float> FLOAT = NetworkCodec.of(PacketBuffer::readFloat, PacketBuffer::writeFloat, Codec.FLOAT);
+        public static final NetworkCodec<PacketBuffer, Double> DOUBLE = NetworkCodec.of(PacketBuffer::readDouble, PacketBuffer::writeDouble, Codec.DOUBLE);
+        public static final NetworkCodec<PacketBuffer, UUID> UUID = NetworkCodec.of(PacketBuffer::readUuid, PacketBuffer::writeUuid, CommonCodecs.UUID_STRING_CODEC);
 
         /**
          * A rotation in degrees, packed into one byte.
          */
         public static final NetworkCodec<PacketBuffer, Float> ANGLE =
-                NetworkCodec.of(buf -> buf.readByte() * 360f / 256f, PacketBuffer::writeAngle);
+                NetworkCodec.of(buf -> buf.readByte() * 360f / 256f, PacketBuffer::writeAngle, Codec.FLOAT);
 
         /**
          * A VarInt length followed by the bytes.
@@ -59,7 +70,7 @@ public final class CommonNetworkCodecs {
          * Every byte left in the packet, unprefixed; only valid as the last field.
          */
         public static final NetworkCodec<PacketBuffer, byte[]> REMAINING_BYTES =
-                NetworkCodec.of(PacketBuffer::readRemainingBytes, PacketBuffer::writeRawBytes);
+                NetworkCodec.of(PacketBuffer::readRemainingBytes, PacketBuffer::writeRawBytes, BYTES);
 
         /**
          * A VarInt size followed by VarInts.
@@ -72,26 +83,60 @@ public final class CommonNetworkCodecs {
                     }
                     return values;
                 },
-                PacketBuffer::writeVarIntArray);
+                PacketBuffer::writeVarIntArray,
+                Codec.INT_STREAM.comap(Arrays::stream));
+
+        /**
+         * A VarInt size followed by longs.
+         */
+        public static final NetworkCodec<PacketBuffer, long[]> LONG_ARRAY = NetworkCodec.of(
+                buf -> {
+                    final long[] values = new long[buf.readVarInt()];
+                    for (int i = 0; i < values.length; i++) {
+                        values[i] = buf.readLong();
+                    }
+                    return values;
+                },
+                PacketBuffer::writeLongArray,
+                Codec.LONG_STREAM.comap(Arrays::stream));
+
+        /**
+         * A bit set sent as its longs.
+         */
+        public static final NetworkCodec<PacketBuffer, BitSet> BIT_SET = NetworkCodec.of(
+                PacketBuffer::readBitSet, PacketBuffer::writeBitSet, Codec.LONG_STREAM.comap(bits -> Arrays.stream(bits.toLongArray())));
+
+        /**
+         * A network NBT tag.
+         */
+        public static final NetworkEncoder<PacketBuffer, BinaryTag> NBT =
+                NetworkEncoder.member((tag, buf) -> buf.writeNbt(tag), NbtCodecs.BINARY_TAG_CODEC);
+
+        /**
+         * A network NBT tag, or an end tag for {@code null}.
+         */
+        public static final NetworkEncoder<PacketBuffer, @Nullable BinaryTag> OPTIONAL_NBT =
+                NetworkEncoder.member((tag, buf) -> buf.writeNbt(tag), DynamicEncoders.nullable(NbtCodecs.BINARY_TAG_CODEC));
 
         /**
          * A block position packed into one long.
          */
         public static final NetworkCodec<PacketBuffer, Position> BLOCK_POS =
-                NetworkCodec.of(PacketBuffer::readPosition, (buf, pos) -> buf.writePosition(pos.blockX(), pos.blockY(), pos.blockZ()));
+                NetworkCodec.of(PacketBuffer::readPosition, (buf, pos) -> buf.writePosition(pos.blockX(), pos.blockY(), pos.blockZ()),
+                        Codec.INT_STREAM.comap(pos -> IntStream.of(pos.blockX(), pos.blockY(), pos.blockZ())));
 
         /**
          * Three doubles.
          */
         public static final NetworkCodec<PacketBuffer, PositionData.Vec3D> VEC3D =
-                NetworkCodec.of(PositionData.Vec3D::readFrom, (buf, vec) -> vec.writeTo(buf));
+                NetworkCodec.of(PositionData.Vec3D::readFrom, (buf, vec) -> vec.writeTo(buf), PositionData.Vec3D.CODEC.dynamic());
 
         private PrimitiveCodecs() {
             throw new UnsupportedOperationException("PrimitiveCodecs cannot be instantiated.");
         }
 
         public static NetworkCodec<PacketBuffer, byte[]> byteArray(final int maxLength) {
-            return NetworkCodec.of(buf -> buf.readByteArray(maxLength), PacketBuffer::writeByteArray);
+            return NetworkCodec.of(buf -> buf.readByteArray(maxLength), PacketBuffer::writeByteArray, BYTES);
         }
 
         /**
@@ -103,7 +148,7 @@ public final class CommonNetworkCodecs {
                     throw new IllegalArgumentException("Expected " + length + " bytes, got " + data.length);
                 }
                 buf.writeRawBytes(data);
-            });
+            }, BYTES);
         }
 
         /**
@@ -118,6 +163,27 @@ public final class CommonNetworkCodecs {
          */
         public static <B extends PacketBuffer, T> NetworkEncoder<B, @Nullable T> prefixedNullable(final NetworkEncoder<B, T> value) {
             return value.nullable(PacketBuffer::writeBoolean);
+        }
+
+        /**
+         * A VarInt size followed by the entries, each key followed by its value.
+         */
+        public static <B extends PacketBuffer, K, V> NetworkEncoder<B, Map<K, V>> prefixedMap(final NetworkEncoder<? super B, K> key, final NetworkEncoder<? super B, V> value) {
+            return NetworkEncoder.member((entries, buf) -> {
+                buf.writeVarInt(entries.size());
+                for (final Map.Entry<K, V> entry : entries.entrySet()) {
+                    key.write(buf, entry.getKey());
+                    value.write(buf, entry.getValue());
+                }
+            }, DynamicEncoders.map(key.dynamic(), value.dynamic()));
+        }
+
+        /**
+         * The value, or nothing when it is {@code null}.
+         */
+        public static <B extends PacketBuffer, T> NetworkEncoder<B, @Nullable T> unprefixedNullable(final NetworkEncoder<B, T> value) {
+            return value.nullable((_, _) -> {
+            });
         }
 
         /**
@@ -177,7 +243,8 @@ public final class CommonNetworkCodecs {
                     }
                     return keys;
                 },
-                PacketBuffer::writeKeyArray);
+                PacketBuffer::writeKeyArray,
+                CommonCodecs.KEY_CODEC.listOf().comap(Arrays::asList));
 
         private StringLikeCodecs() {
             throw new UnsupportedOperationException("StringLikeCodecs cannot be instantiated.");
@@ -191,7 +258,8 @@ public final class CommonNetworkCodecs {
                             throw new IllegalArgumentException("string length " + value.length() + " exceeds " + maxLength);
                         }
                         buf.writeString(value);
-                    });
+                    },
+                    Codec.STRING);
         }
 
         /**
@@ -208,14 +276,15 @@ public final class CommonNetworkCodecs {
                     (buf, key) -> {
                         part.write(buf, key.namespace());
                         part.write(buf, key.value());
-                    });
+                    },
+                    CommonCodecs.KEY_CODEC);
         }
 
         /**
          * A value sent as a JSON string, at most {@code maxLength} characters, through {@code codec}.
          */
         public static <T> NetworkCodec<PacketBuffer, T> json(final int maxLength, final Codec<T> codec) {
-            return string(maxLength).xmap(
+            final NetworkCodec<PacketBuffer, T> text = string(maxLength).xmap(
                     raw -> {
                         final JsonElement json;
                         try {
@@ -229,6 +298,7 @@ public final class CommonNetworkCodecs {
                     value -> codec.encodeStart(JsonOps.INSTANCE, value)
                             .getOrThrow(msg -> new EncoderException("Failed to encode JSON: " + msg))
                             .toString());
+            return NetworkCodec.of(text::read, text::write, codec);
         }
     }
 
@@ -251,7 +321,7 @@ public final class CommonNetworkCodecs {
          * A component sent as network NBT.
          */
         public static final NetworkCodec<PacketBuffer, Component> COMPONENT =
-                NetworkCodec.of(buf -> buf.readComponent(MAX_COMPONENT_BYTES), PacketBuffer::writeComponent);
+                NetworkCodec.of(buf -> buf.readComponent(MAX_COMPONENT_BYTES), PacketBuffer::writeComponent, ComponentCodecs.COMPONENT_CODEC);
 
         /**
          * A component sent as a JSON string.

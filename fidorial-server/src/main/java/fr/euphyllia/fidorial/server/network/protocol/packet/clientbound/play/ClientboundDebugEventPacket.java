@@ -1,18 +1,27 @@
 package fr.euphyllia.fidorial.server.network.protocol.packet.clientbound.play;
 
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.DynamicOps;
 import fr.euphyllia.fidorial.server.codecs.networking.NetworkEncoder;
 import fr.euphyllia.fidorial.server.debug.DebugChannel;
 import fr.euphyllia.fidorial.server.network.protocol.catalog.PlayClientboundPackets;
 import fr.euphyllia.fidorial.server.network.protocol.packet.ClientboundPacket;
 import fr.euphyllia.fidorial.server.network.serialization.CodecAwarePacketBuffer;
+import fr.euphyllia.fidorial.server.network.serialization.PacketBuffer;
 import net.kyori.adventure.key.Key;
 
 import java.util.Objects;
+import java.util.function.Function;
 
 // https://minecraft.wiki/w/Java_Edition_protocol/Packets#Debug_Event
 public record ClientboundDebugEventPacket<T>(DebugChannel<T> channel, T value) implements ClientboundPacket<ClientboundDebugEventPacket<?>> {
 
-    public static final NetworkEncoder<CodecAwarePacketBuffer, ClientboundDebugEventPacket<?>> CODEC = ClientboundDebugEventPacket::encode;
+    private static final NetworkEncoder<PacketBuffer, ClientboundDebugEventPacket<?>> VALUE =
+            NetworkEncoder.member(ClientboundDebugEventPacket::writeValue, ClientboundDebugEventPacket::encodeValue);
+
+    public static final NetworkEncoder<CodecAwarePacketBuffer, ClientboundDebugEventPacket<?>> CODEC = NetworkEncoder
+            .field(DebugChannel.CODEC, ClientboundDebugEventPacket<?>::channel)
+            .then(VALUE, Function.identity());
 
     public ClientboundDebugEventPacket {
         if (channel.scope() != DebugChannel.Scope.EVENT) {
@@ -31,8 +40,11 @@ public record ClientboundDebugEventPacket<T>(DebugChannel<T> channel, T value) i
         return CODEC;
     }
 
-    private static <T> void encode(final CodecAwarePacketBuffer buf, final ClientboundDebugEventPacket<T> packet) {
-        buf.writeVarInt(packet.channel().networkId());
-        packet.channel().valueCodec().write(buf, packet.value());
+    private void writeValue(final PacketBuffer buf) {
+        channel.valueCodec().write(buf, value);
+    }
+
+    private <O> DataResult<O> encodeValue(final DynamicOps<O> ops, final O prefix) {
+        return channel.valueCodec().dynamic().encode(value, ops, prefix);
     }
 }
