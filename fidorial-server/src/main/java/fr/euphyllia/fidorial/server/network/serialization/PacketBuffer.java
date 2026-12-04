@@ -317,6 +317,10 @@ public sealed class PacketBuffer permits CodecAwarePacketBuffer {
         return this;
     }
 
+    public BinaryTag readNbt(final int maxBytes) {
+        return NbtIo.readNbt(buf, maxBytes);
+    }
+
     public PacketBuffer writeRawBytes(final byte[] data) {
         buf.writeBytes(data);
         return this;
